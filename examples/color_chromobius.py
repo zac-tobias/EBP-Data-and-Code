@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Superdense colour code (Gidney & Jones, arXiv:2312.08813), memory X, d rounds, uniform circuit-level noise:
-Chromobius and EBP-Chromobius (Fig. 5).
+"""X-memory experiment with the superdense colour code (arXiv:2312.08813) under uniform circuit-level depolarising
+noise, with d rounds of syndrome extraction: Chromobius and EBP-Chromobius (Fig. 5).
 
-  chromobius : Chromobius on the full DEM (standard implementation)
-  ebp        : EBP-Chromobius, i.e. Chromobius on the X component with the EBP weights (T = 20, alpha = 0.5)
+  chromobius : standard implementation of Chromobius, on the full DEM
+  ebp        : EBP-Chromobius, i.e. Chromobius on the X component with EBP preprocessing (T = 20, alpha = 0.5)
 
-Chromobius discards error mechanisms that it cannot decompose. Removing these gives a reduced DEM, which is taken as
-the source DEM. Although only the X component is decoded, the mapping Tanner graph also contains the Z detectors
-(attached to the source variables), so the X weights incorporate information from the Z syndrome. Negative weights are
-treated exactly by complementing the target variable.
+Chromobius by default discards mechanisms it cannot decompose into its matching graphs. Removing these gives a reduced
+DEM, which is taken as the source DEM. Although only the X component is decoded, the mapping Tanner graph includes the Z
+detector checks (acting directly on the source mechanisms, see ebp/core.py), so the X weights incorporate information
+from the Z syndrome. Negative weights are treated exactly by complementing the target mechanism.
 
   python color_chromobius.py --relay-repo ~/relay --d 7 --p 0.002 --shots 2000 --seed 1
 """
@@ -57,7 +57,7 @@ def main(a):
     te = time.perf_counter() - t0
     F, X, of, oe = paired(ff, fe)
     print(f"colour d={a.d} p={a.p} memory {a.basis}, {a.shots} shots ({int((~keep).sum())} of {len(keep)} mechanisms removed): "
-          f"Chromobius {F} logical errors, EBP-Chromobius {X} (only Chromobius {of}, only EBP-Chromobius {oe}); ms/shot: Chromobius "
+          f"Chromobius {F} logical failures, EBP-Chromobius {X} (only Chromobius {of}, only EBP-Chromobius {oe}); ms/shot: Chromobius "
           f"{1e3*tf/a.shots:.2f}, EBP {1e3*tp/a.shots:.1f} + rebuild/decode {1e3*te/a.shots:.1f}")
 
 

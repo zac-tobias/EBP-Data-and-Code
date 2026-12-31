@@ -1,81 +1,94 @@
-# Extrinsic belief propagation (EBP): gross code and colour code examples
+# Extrinsic belief propagation (EBP) for the gross code and the colour code
 
 Code accompanying Z. Tobias and B. Placke, *Information-Optimal Correlated Decoding of Quantum LDPC Codes*,
-[arXiv:2612.29412](https://arxiv.org/abs/2612.29412) (2026), for the split X/Z decoding problems: the gross code with
-Relay-BP and Tesseract (Fig. 6) and the superdense colour code with Chromobius (Fig. 5).
+[arXiv:2612.29412](https://arxiv.org/abs/2612.29412) (2026), containing the numerical results
+for the superdense colour code with Chromobius (Fig. 5) and the gross code with Relay-BP and Tesseract (Fig. 6).
 
 ## Extrinsic BP reweighting
 
-For a CSS code, the source DEM (the full DEM of the noisy circuit) can be mapped onto a simpler target DEM that
-separates into disjoint X and Z components. This mapping discards correlations between error mechanisms, which
-correlated decoding aims to recover through syndrome-dependent reweighting. EBP is a preprocessing scheme that
-approximates the information-optimal weights of the target DEM using belief propagation (BP) on the mapping Tanner
-graph (Sec. IV of the paper). Only the weights of the target DEM are modified; the target decoder is unchanged.
+A DEM map takes the source DEM $(H, p, L)$ onto a simpler target DEM $(\tilde H, \psi, \tilde L)$, such that a source error
+configuration $z$ maps onto a target error configuration $x = Az$ and a source syndrome $s$ onto a target syndrome
+$\tilde s = Bs$ (Sec. II of the paper). For a CSS code, splitting the decoding problem gives a target DEM with disjoint
+X and Z components. This discards correlations between error mechanisms. The static weights commonly used in practice,
+i.e. the marginals $\psi_e(1) = \Phi(x_e = 1)$ of the induced prior (Eq. 49), do not depend on the syndrome and cannot
+capture them.
 
-Here, only the component containing the detectors P of the memory basis is decoded. These detect every error mechanism
-that flips a memory observable; the remaining detectors are denoted Q. Each source mechanism `h` is projected onto its P
-detectors and observables, and source mechanisms with identical projections are merged into a single target mechanism
-`e`. This defines the mapping `x = Az (mod 2)`. Without reweighting, target mechanism `e` has the static prior induced
-by the source mechanisms mapped onto it.
+Extrinsic belief propagation (EBP) is a preprocessing scheme that instead approximates the information-optimal weights
+for each syndrome, using BP on the mapping Tanner graph (Sec. IV). This graph contains the source mechanisms $z_h$, with
+prior probabilities $p_h$, and the target mechanisms $x_e$, with flat priors, connected by map checks
 
-The mapping Tanner graph used in this code contains
+$$
+g_e:\quad x_e \oplus \bigoplus_{h:\,A_{eh}=1} z_h = 0
+$$
 
-- source variable nodes `z_h`, with prior probabilities `p_h`;
-- target variable nodes `x_e`, with uniform priors (`p_e = 1/2`);
-- map checks `g_e`, one per target mechanism, which enforce `x = Az`;
-- detector checks, with the P detectors acting on the target variables and the Q detectors acting directly on the
-  source variables.
-
-The weights of the decoded component therefore also incorporate information from the Q syndrome. (Equivalently, one can
-introduce target variables for the Q component with their own map checks; the two graphs represent the same posterior
-and differ only in the loop structure seen by BP.)
-
-For each syndrome, we run `T` iterations of damped sum-product BP, with damping factor `alpha`, and set
+and by the detector checks. After $T$ iterations of BP, with the check-to-variable messages damped with damping factor
+$\alpha$ (Eq. 41), the weights are the messages from the map checks to the target mechanisms (Alg. 1),
 
 $$
 \hat\psi_e = m^{(T)}_{g_e \to x_e}, \qquad w_e = \log\frac{\hat\psi_e(0)}{\hat\psi_e(1)}.
 $$
 
+These carry only the extrinsic information about $x_e$, which the target decoder cannot obtain on its own. Only the
+weights of the target DEM are modified, leaving the subsequent decoding algorithm unchanged.
+
+### Implementation
+
+Only one component of the target DEM is decoded: the X component for the colour code and the Z component for the gross
+code. In the code, `P` denotes the detectors of this component and `Q` the remaining detectors. Source mechanisms with
+the same image in the decoded component are merged into a single target mechanism.
+
+The mapping Tanner graph is constructed with the target mechanisms and map checks of the decoded component only. The
+detector checks in `P` act on the target mechanisms, as in Eq. 34, while those in `Q` act directly on the source
+mechanisms. The resulting weights therefore incorporate information from the full syndrome. Including the target
+mechanisms and map checks of the other component as well gives the full mapping Tanner graph described in Sec. VI. Both
+graphs represent the same posterior over $z$ and the decoded target mechanisms, but they differ in their loop structure
+and message schedule, so that the weights obtained after a fixed number of iterations differ in general.
+
 ```python
 from ebp import EBP
-E = EBP(dem, rowsP)                      # dem: undecomposed source DEM (Stim), rowsP: detectors P
-w = E.llrs(det, T=5, alpha=0.5)          # EBP weights w_e, (shots x target mechanisms)
+E = EBP(dem, rowsP)                      # dem: source DEM (stim, not decomposed), rowsP: detectors P
+w = E.llrs(det, T=5, alpha=0.5)          # weights w_e for each shot, (shots x target mechanisms)
 psi = E.priors(det, T=5, alpha=0.5)      # the same weights as probabilities psi_e(1)
-psi_i, sP, obs0 = E.complement(psi[i], det[i, rowsP])  # exact treatment of negative weights, psi_e(1) > 1/2
+psi_i, sP, obs0 = E.complement(psi[i], det[i, rowsP])  # exact treatment of negative weights w_e < 0
 target = E.target_dem(psi_i)             # reweighted target DEM for any decoder; XOR obs0 onto its prediction
 ```
 
 ## Contents
 
-- `ebp/core.py`: mapping between DEMs, mapping Tanner graph, damped sum-product BP (numba), and the treatment of
-  negative weights.
-- `examples/gross_relay.py`: gross code, split X/Z decoding with Relay-BP and EBP-Relay-BP (Relay-BP-5 settings of
+- `ebp/core.py`: DEM map, mapping Tanner graph, damped BP (numba) and the treatment of negative weights.
+- `examples/gross_relay.py`: XZ Relay-BP and EBP XZ Relay-BP for the gross code (Relay-BP-5 settings of
   [arXiv:2506.01779](https://arxiv.org/abs/2506.01779)).
-- `examples/gross_tesseract.py`: gross code, split X/Z decoding with Tesseract and EBP-Tesseract (long-beam settings of
+- `examples/gross_tesseract.py`: XZ Tesseract and EBP XZ Tesseract for the gross code (long-beam settings of
   [arXiv:2503.10988](https://arxiv.org/abs/2503.10988)).
-- `examples/color_chromobius.py`: superdense colour code, Chromobius and EBP-Chromobius.
-- `examples/chromo_drop.py`: Python port of the error decomposition in Chromobius, used to identify the error mechanisms
-  it discards. Removing these gives a reduced DEM, which is taken as the source DEM.
-- `examples/common.py`: circuit loading and selection of the detectors P.
-- `data/fig5_color_chromobius.csv`: data for Fig. 5.
-- `data/fig6a_gross_relay_bp.csv`: data for Fig. 6(a).
-- `data/fig6b_gross_tesseract.csv`: data for Fig. 6(b).
+- `examples/color_chromobius.py`: Chromobius and EBP-Chromobius for the superdense colour code of
+  [arXiv:2312.08813](https://arxiv.org/abs/2312.08813).
+- `examples/chromo_drop.py`: Python port of the error decomposition in Chromobius, used to identify the mechanisms it
+  cannot decompose into its matching graphs and discards by default. Removing these gives a reduced DEM, which is taken
+  as the source DEM.
+- `examples/common.py`: circuit loading and selection of the detectors `P`.
+- `data/`: numbers of shots and logical failures for the figures below.
 
-The data files contain the number of shots and logical errors. A shot counts as a logical error if any logical observable
-is predicted incorrectly. All decoders in a given row are evaluated on the same shots, and the `only_*` columns count
-the shots on which only one of the two decoders fails. In the column names, `xz` denotes split X/Z decoding.
+## Numerical results
 
-## Parameters
+All results are for memory experiments under uniform circuit-level depolarising noise, with a damping factor of
+$\alpha = 0.5$.
 
-| Code | Target decoder | BP iterations `T` | Damping factor `alpha` |
-|---|---|---|---|
-| Gross code | Relay-BP, Tesseract | 5 | 0.5 |
-| Superdense colour code | Chromobius | 20 | 0.5 |
+| Data | Figure | Experiment | Rounds | Decoders | $T$ |
+|---|---|---|---|---|---|
+| `fig5_color_chromobius.csv` | Fig. 5 | superdense colour code, X-memory | $d$ | Chromobius, EBP-Chromobius | 20 |
+| `fig6a_gross_relay_bp.csv` | Fig. 6(a) | gross code, Z-memory | 12 | XZ Relay-BP, EBP XZ Relay-BP | 5 |
+| `fig6b_gross_tesseract.csv` | Fig. 6(b) | gross code, Z-memory | 12 | XZ Tesseract, EBP XZ Tesseract | 5 |
+
+A shot is counted as successful only if all logical observables are decoded correctly. The decoders in each row of a file
+are compared on the same set of shots, and the `only_*` columns count the shots on which only one of the two fails. The
+column `fails_chromobius_P_static` refers to Chromobius on the decoded component with static weights, which is not shown
+in Fig. 5. The XYZ Relay-BP data in Fig. 6(a) are taken from the
+[Relay-BP repository](https://github.com/trmue/relay) and are not included here.
 
 ## Running the examples
 
 The code requires Python 3.10+, `numpy`, `scipy`, `numba` and `stim`; the examples additionally require `relay_bp`,
-`tesseract_decoder` and `chromobius`. The circuits are those provided in the test data of the
+`beliefmatching`, `tesseract_decoder` and `chromobius`. The circuits are those provided in the test data of the
 [Relay-BP repository](https://github.com/trmue/relay) (`tests/testdata`), whose path is passed with `--relay-repo`.
 
 ```bash

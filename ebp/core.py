@@ -1,20 +1,25 @@
 """Extrinsic belief propagation (EBP) on the mapping Tanner graph.
 
-The source DEM is a Stim detector error model, and P is the set of detectors of the decoded component (e.g. the
-memory-basis detectors of a CSS code). The target DEM is obtained by projecting every source mechanism h onto its P
-detectors and logical observables, and merging source mechanisms with identical projections into one target mechanism
-e, i.e. x = Az (mod 2). Its static priors are those induced by the source DEM. EBP replaces them, for each syndrome, by
+Equation, algorithm and section numbers refer to arXiv:2612.29412. The source DEM is a Stim detector error model. Only
+one component of the target DEM is decoded (e.g. the X or Z component of a CSS code); P denotes the detectors of this
+component and Q the remaining detectors. The map x = Az sends each source mechanism h to its image in the decoded
+component, and source mechanisms with the same image are merged into a single target mechanism e. The static weights are
+the marginals of the induced prior (Eq. 49). EBP replaces them, for each syndrome, by
 
     psi_e = m_{g_e -> x_e},        w_e = log(psi_e(0) / psi_e(1)),
 
-the message from the map check g_e to the target variable x_e after T iterations of damped sum-product BP on the
-mapping Tanner graph. In the graph used here, the detector checks of P act on the target variables x, and those of
-the remaining detectors Q act directly on the source variables z, so the weights also incorporate information from the
-Q syndrome. Damping is applied to the check-to-variable messages, mu <- alpha * mu_old + (1 - alpha) * mu_new, with
-damping factor alpha = 0.5 in the paper.
+the message from the map check g_e to the target mechanism x_e after T iterations of damped BP on the mapping Tanner
+graph (Alg. 1). The check-to-variable messages are damped as in Eq. 41, with mu the log-likelihood ratio of a message:
+mu <- alpha * mu_old + (1 - alpha) * mu_new. The first iteration is not damped.
 
-The reweighted target DEM can be decoded by any decoder. Negative weights, psi_e(1) > 1/2, are treated exactly by
-complementing the target variable (see `complement`).
+The mapping Tanner graph used here contains the target mechanisms and map checks of the decoded component only. The
+detector checks in P act on the target mechanisms x, while those in Q act directly on the source mechanisms z, so the
+weights incorporate information from the full syndrome. The full mapping Tanner graph of Sec. VI also includes the
+target mechanisms and map checks of the other component; it represents the same posterior, but the weights after a
+fixed number of iterations differ in general.
+
+The reweighted target DEM can be passed to any decoder. Negative weights w_e < 0, i.e. psi_e(1) > 1/2, are treated
+exactly by complementing the target mechanism (see `complement`).
 """
 import numpy as np
 import scipy.sparse as sp
@@ -110,7 +115,7 @@ def _sp_batch(chk_ptr, e_var, var_ptr, var_e, prior, SYN, T, gk, alpha):
 
 # ----------------------------------------------------------------------------------------------- EBP
 class EBP:
-    """EBP weights for the target DEM on the detectors P.
+    """EBP weights for the decoded component of the target DEM.
 
     Parameters
     ----------
@@ -121,7 +126,7 @@ class EBP:
                P detectors indexed within P; must contain every non-empty projection. Default: order of first
                appearance in the DEM.
 
-    Attributes: cols (target mechanisms), pm (static induced priors), HP (P detectors x target mechanisms, csc), LP.
+    Attributes: cols (target mechanisms), pm (static weights, Eq. 49), HP (P detectors x target mechanisms, csc), LP.
     """
 
     def __init__(self, dem, rowsP, cols=None, mats=None):
@@ -152,7 +157,7 @@ class EBP:
         r = np.concatenate([HPo.row, HQ.row + nP, nP + nQ + A[js], nP + nQ + np.arange(M)])
         c = np.concatenate([HPo.col + N, HQ.col, js, N + np.arange(M)])
         G = self.G = _Graph(sp.csr_matrix((np.ones(len(r), np.uint8), (r, c)), shape=(nP + nQ + M, N + M)))
-        self.prior = np.concatenate([np.log((1 - p) / p), np.zeros(M)])      # target variables: uniform prior
+        self.prior = np.concatenate([np.log((1 - p) / p), np.zeros(M)])      # target mechanisms: flat prior
         gk = np.empty(M, np.int64)                                            # BP edge (g_e, x_e)
         for m in range(M):
             v, g = N + m, nP + nQ + m; es = G.var_e[G.var_ptr[v]:G.var_ptr[v + 1]]
@@ -171,7 +176,7 @@ class EBP:
         return 1.0 / (1.0 + np.exp(np.clip(self.llrs(det, T, alpha), -MAXLLR, MAXLLR)))
 
     def target_dem(self, pr, coords=None):
-        """Target DEM with probabilities pr = psi_e(1) (all < 1/2, see `complement`). coords: optional detector
+        """Decoded component of the target DEM with weights pr = psi_e(1) (all < 1/2, see `complement`). coords: optional detector
         coordinates (list indexed by P position), needed e.g. by Chromobius."""
         out = stim.DetectorErrorModel()
         for m, (dz, os_) in enumerate(self.cols):
@@ -186,8 +191,8 @@ class EBP:
 
 
 def complement(HP, LP, pr, sP, eps=1e-12):
-    """Exact treatment of negative weights, psi_e(1) > 1/2: replace x_e by 1 - x_e for every such target mechanism.
-    Returns (probabilities all <= 1/2, shifted P syndrome, observable offset to XOR onto the decoder's prediction)."""
+    """Exact treatment of negative weights w_e < 0, i.e. psi_e(1) > 1/2: replace x_e by 1 - x_e for every such target mechanism.
+    Returns (probabilities all <= 1/2, shifted target syndrome on P, observable offset to XOR onto the decoder's prediction)."""
     pr = np.clip(pr, eps, 1 - eps); flip = pr > 0.5; pr = np.where(flip, 1 - pr, pr)
     s = (np.asarray(sP, np.int64) + np.asarray(HP[:, flip].sum(1)).ravel()) % 2
     obs0 = (LP[:, flip].sum(1) % 2).astype(np.uint8)

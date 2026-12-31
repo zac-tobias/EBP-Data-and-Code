@@ -1,9 +1,9 @@
 """Exact Python port of Chromobius's error decomposition (graph/collect_atomic_errors.cc,
-graph/collect_composite_errors.cc) to identify the error mechanisms it discards
+graph/collect_composite_errors.cc) to identify the mechanisms it discards
 (drop_mobius_errors_involving_remnant_errors = true, the default).
 
 errors: list of (sorted detector list, obs mask); colour[d] in {1,2,3} (R,G,B charge), basis[d] in {0,1}.
-Returns a boolean array: True = Chromobius discards this error mechanism (or cannot decompose it).
+Returns a boolean array: True = Chromobius discards this mechanism (or cannot decompose it).
 """
 import numpy as np
 
