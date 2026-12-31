@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Superdense colour code (Gidney & Jones, arXiv:2312.08813), memory X, d rounds, uniform circuit noise:
-Chromobius with and without EBP (Fig. 5).
+"""Superdense colour code (Gidney & Jones, arXiv:2312.08813), memory X, d rounds, uniform circuit-level noise:
+Chromobius and EBP-Chromobius (Fig. 5).
 
-  chromobius : Chromobius on the full DEM (standard usage)
-  ebp        : Chromobius on the X-basis detectors with per-shot EBP priors (T = 20, alpha = 0.5)
+  chromobius : Chromobius on the full DEM (standard implementation)
+  ebp        : EBP-Chromobius, i.e. Chromobius on the X component with the EBP weights (T = 20, alpha = 0.5)
 
-Chromobius discards mechanisms it cannot decompose into its matching graphs. As in the paper, these mechanisms are
-removed first; the resulting reduced DEM is the source DEM for EBP. Only the X component is decoded, but EBP runs on
-the full mapping Tanner graph (Z detectors attached to the source mechanisms), so the X weights also use the Z
-syndrome. Weights above 1/2 are handled exactly by complementing the column.
+Chromobius discards error mechanisms that it cannot decompose. Removing these gives a reduced DEM, which is taken as
+the source DEM. Although only the X component is decoded, the mapping Tanner graph also contains the Z detectors
+(attached to the source variables), so the X weights incorporate information from the Z syndrome. Negative weights are
+treated exactly by complementing the target variable.
 
   python color_chromobius.py --relay-repo ~/relay --d 7 --p 0.002 --shots 2000 --seed 1
 """
@@ -37,7 +37,7 @@ def main(a):
     Hc = H.tocsc(); obs_cols = np.flatnonzero(np.asarray(L.sum(0)).ravel() > 0)
     ok = [all(m[Hc.indices[Hc.indptr[j]:Hc.indptr[j + 1]]].any() for j in obs_cols) for m in (xb, ~xb)]
     assert ok[0] != ok[1]; rowsP = np.flatnonzero(xb if ok[0] else ~xb)
-    # reduced source DEM: drop every mechanism whose projected column Chromobius discards
+    # reduced source DEM: remove every source mechanism whose target mechanism Chromobius discards
     cols, A = merged_columns(H, L, rowsP)
     cc = {i: coords[int(k)] for i, k in enumerate(rowsP)}
     colour = {i: [1, 2, 3][int(v[3]) % 3] for i, v in cc.items()}; basis = {i: int(v[3]) // 3 for i, v in cc.items()}
@@ -57,7 +57,7 @@ def main(a):
     te = time.perf_counter() - t0
     F, X, of, oe = paired(ff, fe)
     print(f"colour d={a.d} p={a.p} memory {a.basis}, {a.shots} shots ({int((~keep).sum())} of {len(keep)} mechanisms removed): "
-          f"Chromobius {F} failures, EBP Chromobius {X} (only Chromobius {of}, only EBP {oe}); ms/shot: Chromobius "
+          f"Chromobius {F} logical errors, EBP-Chromobius {X} (only Chromobius {of}, only EBP-Chromobius {oe}); ms/shot: Chromobius "
           f"{1e3*tf/a.shots:.2f}, EBP {1e3*tp/a.shots:.1f} + rebuild/decode {1e3*te/a.shots:.1f}")
 
 

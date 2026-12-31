@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Gross code [[144,12,12]], memory Z, 12 rounds, uniform circuit noise: XZ Tesseract with and without EBP (Fig. 6b).
+"""Gross code [[144,12,12]], memory Z, 12 rounds, uniform circuit-level noise: split X/Z decoding with
+Tesseract and EBP-Tesseract (Fig. 6(b)).
 
-  base : Tesseract on the Z-basis detectors with the static merged priors
-  ebp  : Tesseract on the same columns with per-shot EBP priors (T = 5, alpha = 0.5); the decoder is rebuilt per shot
+  base : Tesseract on the Z-basis detectors with the static induced priors
+  ebp  : EBP-Tesseract, the same target mechanisms with the EBP weights (T = 5, alpha = 0.5); rebuilt for each shot
 
 Tesseract: long-beam settings of arXiv:2503.10988 (det_beam 20, beam climbing, no revisits, merged errors,
 pqlimit 1e6, 21 index detector orders, seed 2384753). Detector orders are built once and reused.
@@ -48,12 +49,12 @@ def main(a):
         t0 = time.perf_counter(); fb[i] = (predict(base, sP, E.LP) != obs[i]).any(); tb += time.perf_counter() - t0
         t0 = time.perf_counter(); pr = E.priors(det[i], T=a.T, alpha=a.alpha)[0]; tp += time.perf_counter() - t0
         t0 = time.perf_counter()
-        pr, s, o0 = E.complement(pr, sP)                      # exact handling of weights > 1/2
+        pr, s, o0 = E.complement(pr, sP)                      # exact treatment of negative weights
         fe[i] = ((predict(tesseract(E.target_dem(pr), orders), s, E.LP) ^ o0) != obs[i]).any()
         te += time.perf_counter() - t0
     B, X, ob, oe = paired(fb, fe)
-    print(f"gross p={a.p} memory {a.basis}, {a.shots} shots: XZ Tesseract {B} failures, EBP XZ Tesseract {X} "
-          f"(only XZ {ob}, only EBP {oe}); ms/shot: Tesseract {1e3*tb/a.shots:.0f}, EBP {1e3*tp/a.shots:.0f} + "
+    print(f"gross p={a.p} memory {a.basis}, {a.shots} shots: Tesseract {B} logical errors, EBP-Tesseract {X} "
+          f"(only Tesseract {ob}, only EBP-Tesseract {oe}); ms/shot: Tesseract {1e3*tb/a.shots:.0f}, EBP {1e3*tp/a.shots:.0f} + "
           f"rebuild/decode {1e3*te/a.shots:.0f}")
 
 

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Gross code [[144,12,12]], memory Z, 12 rounds, uniform circuit noise: XZ Relay-BP with and without EBP (Fig. 6a).
+"""Gross code [[144,12,12]], memory Z, 12 rounds, uniform circuit-level noise: split X/Z decoding with
+Relay-BP and EBP-Relay-BP (Fig. 6(a)).
 
-  base : Relay-BP on the Z-basis detectors with the static merged priors (the Relay-BP paper's XZ decoding)
-  ebp  : the same decoder and check matrix, with per-shot priors from EBP (T = 5, alpha = 0.5)
+  base : Relay-BP on the Z-basis detectors with the static induced priors (split X/Z decoding of the Relay-BP paper)
+  ebp  : EBP-Relay-BP, the same decoder and check matrix with the EBP weights (T = 5, alpha = 0.5)
 
 Relay-BP settings: Relay-BP-5 of arXiv:2506.01779 (601 legs, gamma0 = 0.125, gamma interval (-0.24, 0.66),
-80 pre-iterations, 60 iterations per leg, stop after 5 solutions). A shot fails if any of the 12 observables is wrong.
+80 pre-iterations, 60 iterations per leg, stop after 5 solutions). A shot counts as a logical error if any of the 12
+logical observables is predicted incorrectly.
 
   python gross_relay.py --relay-repo ~/relay --p 0.005 --shots 200 --seed 1
 """
@@ -28,7 +30,7 @@ def main(a):
     HP, LP = sp.csc_matrix(CM.check_matrix), sp.csc_matrix(CM.observables_matrix)
     cols = [(tuple(HP.indices[HP.indptr[m]:HP.indptr[m + 1]]), tuple(LP.indices[LP.indptr[m]:LP.indptr[m + 1]]))
             for m in range(HP.shape[1])]
-    E = EBP(c.detector_error_model(decompose_errors=False), rowsP, cols=cols)    # same column order as relay_bp
+    E = EBP(c.detector_error_model(decompose_errors=False), rowsP, cols=cols)    # same order of target mechanisms as relay_bp
     assert np.abs(E.pm - CM.error_priors).max() < 1e-9                             # same static priors
     Hcsr = sp.csr_matrix(CM.check_matrix)
     base = relay_bp.RelayDecoderF64(Hcsr, error_priors=CM.error_priors, **RELAY_KW)
@@ -44,8 +46,8 @@ def main(a):
         fe[i] = (logical(relay_bp.RelayDecoderF64(Hcsr, error_priors=pr, **RELAY_KW).decode(sP)) != obs[i]).any()
         te += time.perf_counter() - t0
     B, X, ob, oe = paired(fb, fe)
-    print(f"gross p={a.p} memory {a.basis}, {a.shots} shots: XZ Relay-BP {B} failures, EBP XZ Relay-BP {X} "
-          f"(only XZ {ob}, only EBP {oe}); ms/shot: Relay-BP {1e3*tb/a.shots:.0f}, EBP {1e3*tp/a.shots:.0f} + "
+    print(f"gross p={a.p} memory {a.basis}, {a.shots} shots: Relay-BP {B} logical errors, EBP-Relay-BP {X} "
+          f"(only Relay-BP {ob}, only EBP-Relay-BP {oe}); ms/shot: Relay-BP {1e3*tb/a.shots:.0f}, EBP {1e3*tp/a.shots:.0f} + "
           f"rebuild/decode {1e3*te/a.shots:.0f}")
 
 

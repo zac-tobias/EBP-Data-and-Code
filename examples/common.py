@@ -1,4 +1,4 @@
-"""Helpers shared by the examples: circuits from the Relay-BP repository's test data and sector selection."""
+"""Helpers shared by the examples: circuits from the Relay-BP repository's test data and selection of the detectors P."""
 import glob, os, sys
 import numpy as np
 import stim
@@ -20,7 +20,7 @@ def relay_circuit(relay_repo, family, basis, p, d=None):
 
 def memory_basis_rows(circuit, basis, relay_repo):
     """Detectors of the memory basis (they detect every error that flips the memory observables), selected with
-    the Relay-BP repository's own filter, as in the Relay-BP paper's XZ decoding."""
+    the Relay-BP repository's own filter, as in the split X/Z decoding of the Relay-BP paper."""
     sys.path.insert(0, os.path.join(os.path.expanduser(relay_repo), "tests"))
     from testdata.utils import filter_detectors_by_basis
     fc = filter_detectors_by_basis(circuit, basis)
